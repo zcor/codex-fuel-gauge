@@ -12,6 +12,15 @@ It does **not** log into ChatGPT, inspect Codex, automate a browser, read local
 Codex files, or discover anyone's usage. You bring the current `used` percentage
 and scheduled reset time. The package fetches only public reset signals.
 
+## What the markers look like
+
+![AI Fuel dashboard showing used quota, even-use pace, and reset-opportunistic targets](docs/ai-fuel-dashboard.png)
+
+*Example integration in the private AI Fuel dashboard. This package supplies
+the Codex pacing, probability, and target calculations; the surrounding
+dashboard, Claude model, and provider-specific usage acquisition are not
+included.*
+
 ```bash
 python3 -m pip install git+https://github.com/zcor/codex-fuel-gauge.git
 

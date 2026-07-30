@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-fuel-gauge"
+version = "0.1.0"
+description = "Bring-your-own-usage pacing and cautious reset-probability targets for Codex quotas"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+  {name = "Gerrit Hall"},
+]
+keywords = ["codex", "quota", "forecasting", "usage", "cli"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Utilities",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/zcor/codex-fuel-gauge"
+Issues = "https://github.com/zcor/codex-fuel-gauge/issues"
+Source = "https://github.com/zcor/codex-fuel-gauge"
+
+[project.scripts]
+codex-fuel = "codex_fuel.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

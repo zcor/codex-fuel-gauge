@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
+from zoneinfo import ZoneInfo
 
 UTC = dt.timezone.utc
 
@@ -97,6 +99,138 @@ def parse_timestamp(value: str | dt.datetime) -> dt.datetime:
     if parsed.tzinfo is None:
         raise ValueError("timestamps must include an offset or Z")
     return parsed.astimezone(UTC)
+
+
+def parse_reset_label(
+    label: str,
+    observed_at: str | dt.datetime,
+    *,
+    default_timezone: str | None = None,
+) -> dt.datetime:
+    """Normalize a provider reset label to an aware UTC timestamp.
+
+    Relative labels need no timezone. Absolute labels must either end with an
+    IANA timezone in parentheses or be accompanied by ``default_timezone``.
+    Supported absolute forms include full dates, month/day labels, weekdays,
+    and time-only labels.
+    """
+    text = str(label).strip()
+    if not text or len(text) > 160:
+        raise ValueError("reset label must contain 1-160 characters")
+    observed = parse_timestamp(observed_at)
+    relative = re.search(
+        r"resets?\s+in\s+(?:(\d+)\s*(?:hours?|hrs?|h))?(?:\s*(\d+)\s*(?:minutes?|mins?|m))?",
+        text,
+        re.IGNORECASE,
+    )
+    if relative and (relative.group(1) or relative.group(2)):
+        return observed + dt.timedelta(
+            hours=int(relative.group(1) or 0),
+            minutes=int(relative.group(2) or 0),
+        )
+
+    timezone_name = default_timezone
+    timezone_suffix = re.search(r"\s*\(([^()]+)\)\s*$", text)
+    if timezone_suffix:
+        timezone_name = timezone_suffix.group(1).strip()
+        text = text[: timezone_suffix.start()].strip()
+    if not timezone_name:
+        raise ValueError("absolute reset labels require an IANA timezone")
+    try:
+        reset_timezone = ZoneInfo(timezone_name)
+    except (KeyError, ValueError) as error:
+        raise ValueError(f"unknown IANA timezone: {timezone_name!r}") from error
+
+    absolute = re.sub(r"^resets?\s+", "", text, flags=re.IGNORECASE)
+    absolute = re.sub(r"\s+at\s+", " ", absolute, flags=re.IGNORECASE)
+    absolute = re.sub(r"(?<=\d)(am|pm)\b", r" \1", absolute, flags=re.IGNORECASE)
+    local_observed = observed.astimezone(reset_timezone)
+
+    for fmt in (
+        "%b %d, %Y %I:%M %p",
+        "%B %d, %Y %I:%M %p",
+        "%b %d, %Y %I %p",
+        "%B %d, %Y %I %p",
+    ):
+        try:
+            parsed = dt.datetime.strptime(absolute, fmt)
+        except ValueError:
+            continue
+        return parsed.replace(tzinfo=reset_timezone).astimezone(UTC)
+
+    for fmt in (
+        "%Y %b %d, %I:%M %p",
+        "%Y %B %d, %I:%M %p",
+        "%Y %b %d %I:%M %p",
+        "%Y %B %d %I:%M %p",
+        "%Y %b %d %I %p",
+        "%Y %B %d %I %p",
+    ):
+        try:
+            parsed = dt.datetime.strptime(f"{local_observed.year} {absolute}", fmt)
+        except ValueError:
+            continue
+        reset = parsed.replace(tzinfo=reset_timezone)
+        if reset < local_observed - dt.timedelta(hours=1):
+            try:
+                reset = reset.replace(year=reset.year + 1)
+            except ValueError as error:
+                raise ValueError("reset label has no valid next occurrence") from error
+        return reset.astimezone(UTC)
+
+    weekday_match = re.fullmatch(
+        r"(Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\s+(.+)",
+        absolute,
+        flags=re.IGNORECASE,
+    )
+    if weekday_match:
+        weekday_names = {
+            "mon": 0,
+            "monday": 0,
+            "tue": 1,
+            "tuesday": 1,
+            "wed": 2,
+            "wednesday": 2,
+            "thu": 3,
+            "thursday": 3,
+            "fri": 4,
+            "friday": 4,
+            "sat": 5,
+            "saturday": 5,
+            "sun": 6,
+            "sunday": 6,
+        }
+        for fmt in ("%I:%M %p", "%I %p"):
+            try:
+                parsed = dt.datetime.strptime(weekday_match.group(2), fmt)
+            except ValueError:
+                continue
+            weekday = weekday_names[weekday_match.group(1).lower()]
+            days_ahead = (weekday - local_observed.weekday()) % 7
+            reset = dt.datetime.combine(
+                local_observed.date() + dt.timedelta(days=days_ahead),
+                parsed.time(),
+                tzinfo=reset_timezone,
+            )
+            if reset < local_observed - dt.timedelta(minutes=1):
+                reset += dt.timedelta(days=7)
+            return reset.astimezone(UTC)
+
+    for fmt in ("%I:%M %p", "%I %p"):
+        try:
+            parsed = dt.datetime.strptime(absolute, fmt)
+        except ValueError:
+            continue
+        reset = dt.datetime.combine(
+            local_observed.date(),
+            parsed.time(),
+            tzinfo=reset_timezone,
+        )
+        if reset < local_observed - dt.timedelta(minutes=1):
+            reset += dt.timedelta(days=1)
+        return reset.astimezone(UTC)
+
+    raise ValueError(f"unrecognized reset label: {label!r}")
 
 
 def parse_date(value: str | dt.date | dt.datetime) -> dt.date:

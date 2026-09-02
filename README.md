@@ -131,6 +131,20 @@ Timestamps must include an offset or `Z`. State defaults to
 `~/.local/state/codex-fuel/state.json`; set `CODEX_FUEL_HOME` or
 `XDG_STATE_HOME` to relocate it.
 
+Integrations that receive a human-readable reset label can normalize it before
+calling the gauge. Timezone-qualified labels, relative countdowns, month/day,
+weekday, and time-only forms are supported; an absolute label without a suffix
+requires an explicit IANA timezone:
+
+```python
+from codex_fuel import parse_reset_label
+
+reset_at = parse_reset_label(
+    "Resets Sep 6 at 10:59am (America/Los_Angeles)",
+    observed_at="2026-09-02T09:44:00Z",
+)
+```
+
 ## Python API
 
 The calculations are independent of the network and state layers:

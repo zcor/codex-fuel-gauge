@@ -7,12 +7,50 @@ from codex_fuel.calculations import (
     backtest_forecasts,
     calculate_gauge,
     conditional_reset_probability,
+    parse_reset_label,
     pace_window,
     reset_opportunistic_target,
 )
 
 
 class PacingTests(unittest.TestCase):
+    def test_parses_timezone_qualified_time_only_reset(self):
+        self.assertEqual(
+            parse_reset_label(
+                "Resets 6:49am (America/Los_Angeles)",
+                "2026-09-02T09:44:00Z",
+            ),
+            dt.datetime(2026, 9, 2, 13, 49, tzinfo=UTC),
+        )
+
+    def test_parses_timezone_qualified_month_day_reset(self):
+        self.assertEqual(
+            parse_reset_label(
+                "Resets Sep 6 at 10:59am (America/Los_Angeles)",
+                "2026-09-02T09:44:00Z",
+            ),
+            dt.datetime(2026, 9, 6, 17, 59, tzinfo=UTC),
+        )
+
+    def test_parses_relative_and_weekday_resets(self):
+        observed = "2026-09-02T09:44:00Z"
+        self.assertEqual(
+            parse_reset_label("Resets in 1 hr 2 min", observed),
+            dt.datetime(2026, 9, 2, 10, 46, tzinfo=UTC),
+        )
+        self.assertEqual(
+            parse_reset_label(
+                "Resets Sun 11:00 AM",
+                observed,
+                default_timezone="America/Los_Angeles",
+            ),
+            dt.datetime(2026, 9, 6, 18, 0, tzinfo=UTC),
+        )
+
+    def test_rejects_ambiguous_absolute_reset(self):
+        with self.assertRaisesRegex(ValueError, "timezone"):
+            parse_reset_label("Resets Sun 11:00 AM", "2026-09-02T09:44:00Z")
+
     def test_one_day_into_weekly_window(self):
         observed = dt.datetime(2026, 7, 2, tzinfo=UTC)
         reset = dt.datetime(2026, 7, 8, tzinfo=UTC)
